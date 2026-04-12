@@ -1,5 +1,6 @@
 package com.meticha.jetpackboilerplate.ai
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Environment
 import com.google.ai.edge.litertlm.Backend
@@ -75,18 +76,32 @@ class GemmaModelManager @Inject constructor(
                 return@withContext
             }
 
-            // Step 3: Load model into engine
+            // Step 3: Check available RAM
+            val availMB = getAvailableMemoryMB()
+            println("GemmaModelManager: Available RAM: ${availMB}MB")
+
+            if (availMB < 1500) {
+                _modelState.value = ModelState.Error(
+                    "Not enough RAM (${availMB}MB free, need ~2GB). " +
+                    "Close other apps and try again."
+                )
+                return@withContext
+            }
+
+            // Step 4: Load model into engine — try GPU first, fall back to CPU
             _modelState.value = ModelState.Loading()
             println("GemmaModelManager: Loading model from: ${modelFile.absolutePath}")
 
-            val config = EngineConfig(
-                modelPath = modelFile.absolutePath,
-                backend = Backend.GPU
-            )
+            engine = tryLoadEngine(modelFile.absolutePath)
 
-            engine = Engine(config).also { it.initialize() }
-            _modelState.value = ModelState.Ready
-            println("GemmaModelManager: Model loaded successfully!")
+            if (engine != null) {
+                _modelState.value = ModelState.Ready
+                println("GemmaModelManager: Model loaded successfully!")
+            } else {
+                _modelState.value = ModelState.Error(
+                    "Failed to initialize model engine. Device may not have enough memory."
+                )
+            }
         } catch (e: Exception) {
             println("GemmaModelManager: ERROR: ${e.message}")
             e.printStackTrace()
@@ -266,6 +281,41 @@ class GemmaModelManager @Inject constructor(
             _modelState.value = ModelState.Error("Download failed: ${e.message}")
             return null
         }
+    }
+
+    private fun getAvailableMemoryMB(): Long {
+        val activityManager = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val memInfo = ActivityManager.MemoryInfo()
+        activityManager.getMemoryInfo(memInfo)
+        return memInfo.availMem / 1_000_000
+    }
+
+    private fun tryLoadEngine(modelPath: String): Engine? {
+        // Try GPU first
+        try {
+            println("GemmaModelManager: Trying GPU backend...")
+            val gpuConfig = EngineConfig(modelPath = modelPath, backend = Backend.GPU)
+            val gpuEngine = Engine(gpuConfig)
+            gpuEngine.initialize()
+            println("GemmaModelManager: GPU backend initialized successfully")
+            return gpuEngine
+        } catch (e: Exception) {
+            println("GemmaModelManager: GPU failed: ${e.message}, trying CPU...")
+        }
+
+        // Fall back to CPU
+        try {
+            println("GemmaModelManager: Trying CPU backend...")
+            val cpuConfig = EngineConfig(modelPath = modelPath, backend = Backend.CPU)
+            val cpuEngine = Engine(cpuConfig)
+            cpuEngine.initialize()
+            println("GemmaModelManager: CPU backend initialized successfully")
+            return cpuEngine
+        } catch (e: Exception) {
+            println("GemmaModelManager: CPU also failed: ${e.message}")
+        }
+
+        return null
     }
 
     private fun getInternalModelPath(): File {
