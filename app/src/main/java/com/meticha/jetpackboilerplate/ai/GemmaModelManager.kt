@@ -2,7 +2,6 @@ package com.meticha.jetpackboilerplate.ai
 
 import android.content.Context
 import android.os.Environment
-import android.util.Log
 import com.google.ai.edge.litertlm.Backend
 import com.google.ai.edge.litertlm.Engine
 import com.google.ai.edge.litertlm.EngineConfig
@@ -31,11 +30,11 @@ class GemmaModelManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
-        private const val TAG = "GemmaModelManager"
-        private const val MODEL_FILENAME = "gemma-4-E2B-it-litert-lm"
+        private const val MODEL_FILENAME = "gemma-4-E2B-it.litertlm"
         private const val MODEL_DOWNLOAD_URL =
-            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it-litert-lm"
-        private const val MIN_MODEL_SIZE_BYTES = 500_000_000L // 500MB minimum to be a valid model
+            "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm"
+        private const val MIN_MODEL_SIZE_BYTES = 500_000_000L
+        private const val MAX_REDIRECTS = 5
     }
 
     private val _modelState = MutableStateFlow<ModelState>(ModelState.NotLoaded)
@@ -51,24 +50,29 @@ class GemmaModelManager @Inject constructor(
         try {
             // Step 1: Scan for existing model
             _modelState.value = ModelState.Scanning("Scanning device for model...")
+            println("GemmaModelManager: Starting model scan...")
             var modelFile = findModelOnDevice()
 
             if (modelFile != null) {
-                Log.i(TAG, "Found model at: ${modelFile.absolutePath}")
+                println("GemmaModelManager: Found model at: ${modelFile.absolutePath}")
             } else {
                 // Step 2: Download if not found
-                Log.i(TAG, "Model not found on device, downloading...")
+                println("GemmaModelManager: Model not found, starting download...")
+                _modelState.value = ModelState.Downloading(0f, 0, 2580)
                 modelFile = downloadModel()
             }
 
             if (modelFile == null || !modelFile.exists()) {
-                _modelState.value = ModelState.Error("Failed to obtain model file")
+                // Don't overwrite a more specific error from downloadModel
+                if (_modelState.value !is ModelState.Error) {
+                    _modelState.value = ModelState.Error("Failed to obtain model file")
+                }
                 return@withContext
             }
 
             // Step 3: Load model into engine
             _modelState.value = ModelState.Loading()
-            Log.i(TAG, "Loading model from: ${modelFile.absolutePath}")
+            println("GemmaModelManager: Loading model from: ${modelFile.absolutePath}")
 
             val config = EngineConfig(
                 modelPath = modelFile.absolutePath,
@@ -77,9 +81,10 @@ class GemmaModelManager @Inject constructor(
 
             engine = Engine(config).also { it.initialize() }
             _modelState.value = ModelState.Ready
-            Log.i(TAG, "Model loaded successfully")
+            println("GemmaModelManager: Model loaded successfully!")
         } catch (e: Exception) {
-            Log.e(TAG, "Failed to load model", e)
+            println("GemmaModelManager: ERROR: ${e.message}")
+            e.printStackTrace()
             _modelState.value = ModelState.Error("Failed to load model: ${e.message}")
         }
     }
@@ -92,9 +97,6 @@ class GemmaModelManager @Inject constructor(
         _modelState.value = ModelState.NotLoaded
     }
 
-    /**
-     * Scan common locations on device for the model file.
-     */
     private fun findModelOnDevice(): File? {
         val searchLocations = buildList {
             // App internal storage
@@ -107,19 +109,17 @@ class GemmaModelManager @Inject constructor(
             // Downloads folder
             val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
             add(File(downloads, MODEL_FILENAME))
-            add(File(downloads, "$MODEL_FILENAME.litertlm"))
-            // Common locations
+            add(File(downloads, "gemma-4-E2B-it-litert-lm")) // old name variant
             add(File("/sdcard/Download/$MODEL_FILENAME"))
             add(File("/sdcard/$MODEL_FILENAME"))
             add(File("/storage/emulated/0/Download/$MODEL_FILENAME"))
         }
 
         for (location in searchLocations) {
-            _modelState.value = ModelState.Scanning("Checking: ${location.parent}...")
-            Log.d(TAG, "Scanning: ${location.absolutePath}")
+            _modelState.value = ModelState.Scanning("Checking: ${location.name}...")
+            println("GemmaModelManager: Scanning: ${location.absolutePath} exists=${location.exists()} size=${if (location.exists()) location.length() else 0}")
             if (location.exists() && location.length() > MIN_MODEL_SIZE_BYTES) {
-                Log.i(TAG, "Found valid model at: ${location.absolutePath} (${location.length() / 1_000_000}MB)")
-                // Copy to internal storage if not already there
+                println("GemmaModelManager: Found valid model: ${location.absolutePath} (${location.length() / 1_000_000}MB)")
                 val internalPath = getInternalModelPath()
                 if (location.absolutePath != internalPath.absolutePath) {
                     _modelState.value = ModelState.Scanning("Copying model to app storage...")
@@ -130,58 +130,92 @@ class GemmaModelManager @Inject constructor(
             }
         }
 
-        // Also scan Downloads recursively for any file containing the model name
-        val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        if (downloads.exists()) {
-            downloads.listFiles()?.forEach { file ->
-                if (file.name.contains("gemma") && file.name.contains("E2B") &&
-                    file.length() > MIN_MODEL_SIZE_BYTES) {
-                    Log.i(TAG, "Found likely model: ${file.absolutePath} (${file.length() / 1_000_000}MB)")
-                    val internalPath = getInternalModelPath()
-                    _modelState.value = ModelState.Scanning("Copying model to app storage...")
-                    file.copyTo(internalPath, overwrite = true)
-                    return internalPath
+        // Scan Downloads for any gemma file
+        try {
+            val downloads = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+            if (downloads.exists()) {
+                println("GemmaModelManager: Scanning Downloads folder: ${downloads.absolutePath}")
+                downloads.listFiles()?.forEach { file ->
+                    println("GemmaModelManager:   File: ${file.name} (${file.length() / 1_000_000}MB)")
+                    if (file.name.contains("gemma", ignoreCase = true) &&
+                        file.length() > MIN_MODEL_SIZE_BYTES) {
+                        val internalPath = getInternalModelPath()
+                        _modelState.value = ModelState.Scanning("Copying model to app storage...")
+                        file.copyTo(internalPath, overwrite = true)
+                        return internalPath
+                    }
                 }
             }
+        } catch (e: Exception) {
+            println("GemmaModelManager: Error scanning Downloads: ${e.message}")
         }
 
         return null
     }
 
-    /**
-     * Download model from HuggingFace with progress tracking.
-     */
     private fun downloadModel(): File? {
         val outputFile = getInternalModelPath()
         val tempFile = File(outputFile.parent, "${outputFile.name}.tmp")
 
         try {
-            val url = URL(MODEL_DOWNLOAD_URL)
-            val connection = url.openConnection() as HttpURLConnection
-            connection.requestMethod = "GET"
-            connection.setRequestProperty("User-Agent", "AI-Tutor-Android/1.0")
-            connection.connectTimeout = 30_000
-            connection.readTimeout = 30_000
-            connection.instanceFollowRedirects = true
-            connection.connect()
+            println("GemmaModelManager: Downloading from $MODEL_DOWNLOAD_URL")
 
-            // Handle redirects (HuggingFace uses them)
-            val responseCode = connection.responseCode
-            if (responseCode != HttpURLConnection.HTTP_OK) {
-                Log.e(TAG, "Download failed with HTTP $responseCode")
-                _modelState.value = ModelState.Error(
-                    "Download failed (HTTP $responseCode). Check your internet connection."
-                )
+            // Follow redirects manually (HuggingFace uses 302 redirects)
+            var currentUrl = MODEL_DOWNLOAD_URL
+            var connection: HttpURLConnection? = null
+            var redirectCount = 0
+
+            while (redirectCount < MAX_REDIRECTS) {
+                println("GemmaModelManager: Connecting to: $currentUrl")
+                val url = URL(currentUrl)
+                connection = url.openConnection() as HttpURLConnection
+                connection.requestMethod = "GET"
+                connection.setRequestProperty("User-Agent", "AI-Tutor-Android/1.0")
+                connection.connectTimeout = 30_000
+                connection.readTimeout = 60_000
+                connection.instanceFollowRedirects = false // Handle manually
+
+                val responseCode = connection.responseCode
+                println("GemmaModelManager: HTTP response: $responseCode")
+
+                if (responseCode in 300..399) {
+                    val redirectUrl = connection.getHeaderField("Location")
+                    println("GemmaModelManager: Redirect to: $redirectUrl")
+                    connection.disconnect()
+                    if (redirectUrl == null) {
+                        _modelState.value = ModelState.Error("Download redirect with no location")
+                        return null
+                    }
+                    currentUrl = redirectUrl
+                    redirectCount++
+                    continue
+                }
+
+                if (responseCode != HttpURLConnection.HTTP_OK) {
+                    println("GemmaModelManager: Download failed HTTP $responseCode")
+                    _modelState.value = ModelState.Error(
+                        "Download failed (HTTP $responseCode). Check internet connection."
+                    )
+                    connection.disconnect()
+                    return null
+                }
+
+                // Success - start downloading
+                break
+            }
+
+            if (connection == null) {
+                _modelState.value = ModelState.Error("Too many redirects")
                 return null
             }
 
             val totalBytes = connection.contentLengthLong
             val totalMB = if (totalBytes > 0) totalBytes / 1_000_000 else 2580L
-            Log.i(TAG, "Downloading model: ${totalMB}MB")
+            println("GemmaModelManager: Starting download: ${totalMB}MB")
 
-            connection.inputStream.buffered().use { input ->
-                tempFile.outputStream().buffered().use { output ->
-                    val buffer = ByteArray(8192)
+            connection.inputStream.buffered(65536).use { input ->
+                tempFile.outputStream().buffered(65536).use { output ->
+                    val buffer = ByteArray(65536)
                     var bytesRead: Int
                     var totalRead = 0L
 
@@ -200,19 +234,25 @@ class GemmaModelManager @Inject constructor(
                 }
             }
 
-            // Rename temp to final
+            connection.disconnect()
+            println("GemmaModelManager: Download complete. File size: ${tempFile.length() / 1_000_000}MB")
+
             if (tempFile.length() > MIN_MODEL_SIZE_BYTES) {
                 tempFile.renameTo(outputFile)
-                Log.i(TAG, "Download complete: ${outputFile.absolutePath}")
+                println("GemmaModelManager: Model saved to: ${outputFile.absolutePath}")
                 return outputFile
             } else {
+                println("GemmaModelManager: Downloaded file too small: ${tempFile.length()}")
                 tempFile.delete()
-                _modelState.value = ModelState.Error("Downloaded file too small, may be corrupted")
+                _modelState.value = ModelState.Error(
+                    "Downloaded file too small (${tempFile.length() / 1_000_000}MB). May be corrupted."
+                )
                 return null
             }
         } catch (e: Exception) {
             tempFile.delete()
-            Log.e(TAG, "Download failed", e)
+            println("GemmaModelManager: Download exception: ${e.javaClass.simpleName}: ${e.message}")
+            e.printStackTrace()
             _modelState.value = ModelState.Error("Download failed: ${e.message}")
             return null
         }
