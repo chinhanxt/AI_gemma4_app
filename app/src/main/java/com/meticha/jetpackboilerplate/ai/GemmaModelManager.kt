@@ -291,28 +291,19 @@ class GemmaModelManager @Inject constructor(
     }
 
     private fun tryLoadEngine(modelPath: String): Engine? {
-        // Try GPU first
+        // Use CPU backend — GPU backend causes native SIGABRT on some devices
+        // (LiteRT-LM 0.9.0-alpha01 GPU init calls abort() in native code
+        // which can't be caught by try/catch)
         try {
-            println("GemmaModelManager: Trying GPU backend...")
-            val gpuConfig = EngineConfig(modelPath = modelPath, backend = Backend.GPU)
-            val gpuEngine = Engine(gpuConfig)
-            gpuEngine.initialize()
-            println("GemmaModelManager: GPU backend initialized successfully")
-            return gpuEngine
-        } catch (e: Exception) {
-            println("GemmaModelManager: GPU failed: ${e.message}, trying CPU...")
-        }
-
-        // Fall back to CPU
-        try {
-            println("GemmaModelManager: Trying CPU backend...")
-            val cpuConfig = EngineConfig(modelPath = modelPath, backend = Backend.CPU)
-            val cpuEngine = Engine(cpuConfig)
-            cpuEngine.initialize()
+            println("GemmaModelManager: Initializing with CPU backend...")
+            val config = EngineConfig(modelPath = modelPath, backend = Backend.CPU())
+            val engine = Engine(config)
+            engine.initialize()
             println("GemmaModelManager: CPU backend initialized successfully")
-            return cpuEngine
+            return engine
         } catch (e: Exception) {
-            println("GemmaModelManager: CPU also failed: ${e.message}")
+            println("GemmaModelManager: CPU init failed: ${e.message}")
+            e.printStackTrace()
         }
 
         return null
