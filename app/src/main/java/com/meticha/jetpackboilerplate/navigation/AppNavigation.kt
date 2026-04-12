@@ -98,7 +98,9 @@ fun AppNavigation() {
                         }
                     )
                 }
-                entry<ChatRoute> { ChatScreen() }
+                entry<ChatRoute> { key ->
+                    ChatScreen(conversationId = key.conversationId)
+                }
                 entry<HistoryRoute> {
                     HistoryScreen(
                         onNavigateToChat = { conversationId ->

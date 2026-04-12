@@ -130,6 +130,12 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    fun setConversationId(id: Long) {
+        if (_uiState.value.conversationId != id) {
+            _uiState.value = _uiState.value.copy(conversationId = id)
+        }
+    }
+
     fun attachImage(uri: Uri) {
         _uiState.value = _uiState.value.copy(attachedImageUri = uri)
     }
