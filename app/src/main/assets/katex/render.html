@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="stylesheet" href="katex.min.css">
+    <script src="katex.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 8px;
+            font-family: system-ui, sans-serif;
+            font-size: 16px;
+            line-height: 1.5;
+            background: transparent;
+        }
+        .katex-display { margin: 8px 0; }
+    </style>
+</head>
+<body>
+    <div id="content"></div>
+    <script>
+        function renderContent(text, textColor) {
+            document.body.style.color = textColor;
+            const container = document.getElementById('content');
+            container.innerHTML = '';
+
+            const parts = text.split(/(\$\$[\s\S]*?\$\$|\$[^$]+?\$|\\\[[\s\S]*?\\\])/g);
+
+            parts.forEach(part => {
+                if (part.match(/^\$\$([\s\S]*?)\$\$$/)) {
+                    const math = part.slice(2, -2);
+                    const span = document.createElement('div');
+                    span.className = 'katex-display';
+                    katex.render(math, span, { displayMode: true, throwOnError: false });
+                    container.appendChild(span);
+                } else if (part.match(/^\$([^$]+?)\$$/)) {
+                    const math = part.slice(1, -1);
+                    const span = document.createElement('span');
+                    katex.render(math, span, { displayMode: false, throwOnError: false });
+                    container.appendChild(span);
+                } else if (part.match(/^\\\[([\s\S]*?)\\\]$/)) {
+                    const math = part.slice(2, -2);
+                    const span = document.createElement('div');
+                    span.className = 'katex-display';
+                    katex.render(math, span, { displayMode: true, throwOnError: false });
+                    container.appendChild(span);
+                } else if (part.trim()) {
+                    const span = document.createElement('span');
+                    span.textContent = part;
+                    container.appendChild(span);
+                }
+            });
+        }
+    </script>
+</body>
+</html>
