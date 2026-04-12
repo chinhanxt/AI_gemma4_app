@@ -45,7 +45,12 @@ class GemmaModelManager @Inject constructor(
     val isReady: Boolean get() = _modelState.value is ModelState.Ready
 
     suspend fun loadModel() = withContext(Dispatchers.IO) {
-        if (_modelState.value is ModelState.Ready) return@withContext
+        // Skip if already in progress or ready
+        val currentState = _modelState.value
+        if (currentState is ModelState.Ready ||
+            currentState is ModelState.Downloading ||
+            currentState is ModelState.Loading ||
+            currentState is ModelState.Scanning) return@withContext
 
         try {
             // Step 1: Scan for existing model
@@ -218,18 +223,23 @@ class GemmaModelManager @Inject constructor(
                     val buffer = ByteArray(65536)
                     var bytesRead: Int
                     var totalRead = 0L
+                    var lastReportedMB = -1L
 
                     while (input.read(buffer).also { bytesRead = it } != -1) {
                         output.write(buffer, 0, bytesRead)
                         totalRead += bytesRead
 
-                        val progress = if (totalBytes > 0) totalRead.toFloat() / totalBytes else 0f
+                        // Only update UI every 1MB to avoid jank
                         val downloadedMB = totalRead / 1_000_000
-                        _modelState.value = ModelState.Downloading(
-                            progress = progress,
-                            downloadedMB = downloadedMB,
-                            totalMB = totalMB
-                        )
+                        if (downloadedMB > lastReportedMB) {
+                            lastReportedMB = downloadedMB
+                            val progress = if (totalBytes > 0) totalRead.toFloat() / totalBytes else 0f
+                            _modelState.value = ModelState.Downloading(
+                                progress = progress,
+                                downloadedMB = downloadedMB,
+                                totalMB = totalMB
+                            )
+                        }
                     }
                 }
             }
