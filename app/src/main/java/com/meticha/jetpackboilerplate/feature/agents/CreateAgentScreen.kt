@@ -37,9 +37,9 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
 private val STYLE_OPTIONS = listOf(
-    "socratic" to "Socratic",
-    "direct" to "Direct",
-    "stepbystep" to "Step-by-step"
+    "socratic" to "Socratic (Hỏi gợi ý)",
+    "direct" to "Trả lời thẳng",
+    "stepbystep" to "Từng bước"
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -47,22 +47,30 @@ private val STYLE_OPTIONS = listOf(
 fun CreateAgentScreen(
     onNavigateBack: () -> Unit,
     onAgentCreated: (agentId: Long) -> Unit,
+    agentId: Long? = null,
     viewModel: CreateAgentViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+
+    // Load existing agent if editing
+    LaunchedEffect(agentId) {
+        agentId?.let { viewModel.loadAgent(it) }
+    }
 
     // Navigate away after successful save
     LaunchedEffect(uiState.savedAgentId) {
         uiState.savedAgentId?.let { id -> onAgentCreated(id) }
     }
 
+    val isEditMode = agentId != null
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Create Agent") },
+                title = { Text(if (isEditMode) "Chỉnh sửa gia sư" else "Tạo gia sư") },
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Quay lại")
                     }
                 }
             )
@@ -78,18 +86,18 @@ fun CreateAgentScreen(
         ) {
             Spacer(Modifier.height(4.dp))
 
-            // --- Name ---
+            // --- Tên gia sư ---
             OutlinedTextField(
                 value = uiState.name,
                 onValueChange = viewModel::setName,
-                label = { Text("Agent name") },
-                placeholder = { Text("e.g., Biology Tutor") },
+                label = { Text("Tên gia sư") },
+                placeholder = { Text("VD: Gia sư Sinh học") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // --- Style selector ---
-            Text("Response style", style = MaterialTheme.typography.labelLarge)
+            // --- Phong cách ---
+            Text("Phong cách", style = MaterialTheme.typography.labelLarge)
             Column(modifier = Modifier.selectableGroup()) {
                 STYLE_OPTIONS.forEach { (value, label) ->
                     Row(
@@ -116,13 +124,13 @@ fun CreateAgentScreen(
                 }
             }
 
-            // --- Simple / Advanced toggle ---
+            // --- Chế độ nâng cao ---
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text("Advanced mode", style = MaterialTheme.typography.labelLarge)
+                Text("Chế độ nâng cao", style = MaterialTheme.typography.labelLarge)
                 Switch(
                     checked = uiState.isAdvancedMode,
                     onCheckedChange = viewModel::setAdvancedMode
@@ -130,65 +138,65 @@ fun CreateAgentScreen(
             }
 
             if (!uiState.isAdvancedMode) {
-                // Simple mode
+                // Chế độ đơn giản
                 OutlinedTextField(
                     value = uiState.expertise,
                     onValueChange = viewModel::setExpertise,
-                    label = { Text("Expertise") },
-                    placeholder = { Text("e.g., Organic Chemistry") },
+                    label = { Text("Chuyên môn") },
+                    placeholder = { Text("VD: Hóa học hữu cơ") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = uiState.language,
                     onValueChange = viewModel::setLanguage,
-                    label = { Text("Language") },
-                    placeholder = { Text("e.g., English") },
+                    label = { Text("Ngôn ngữ") },
+                    placeholder = { Text("VD: Tiếng Việt") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
                     value = uiState.extraInstructions,
                     onValueChange = viewModel::setExtraInstructions,
-                    label = { Text("Extra instructions (optional)") },
-                    placeholder = { Text("e.g., Always use real-world examples.") },
+                    label = { Text("Hướng dẫn thêm (tùy chọn)") },
+                    placeholder = { Text("VD: Luôn dùng ví dụ thực tế.") },
                     minLines = 3,
                     maxLines = 6,
                     modifier = Modifier.fillMaxWidth()
                 )
                 if (uiState.generatedSystemPrompt.isNotBlank()) {
                     Text(
-                        text = "Preview: ${uiState.generatedSystemPrompt}",
+                        text = "Xem trước: ${uiState.generatedSystemPrompt}",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             } else {
-                // Advanced mode
+                // Chế độ nâng cao
                 OutlinedTextField(
                     value = uiState.systemPrompt,
                     onValueChange = viewModel::setSystemPrompt,
-                    label = { Text("System prompt") },
-                    placeholder = { Text("You are an expert tutor in...") },
+                    label = { Text("Prompt hệ thống") },
+                    placeholder = { Text("Bạn là gia sư chuyên về...") },
                     minLines = 5,
                     maxLines = 12,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
 
-            // --- Greeting ---
+            // --- Lời chào ---
             OutlinedTextField(
                 value = uiState.greeting,
                 onValueChange = viewModel::setGreeting,
-                label = { Text("Greeting (optional)") },
-                placeholder = { Text("Hi! I'm your tutor. What would you like to learn?") },
+                label = { Text("Lời chào (tùy chọn)") },
+                placeholder = { Text("Xin chào! Tôi là gia sư của bạn. Bạn muốn học gì?") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(Modifier.height(8.dp))
 
-            // --- Create button ---
+            // --- Nút tạo/lưu ---
             Button(
                 onClick = viewModel::createAgent,
                 enabled = uiState.canCreate && !uiState.isSaving,
@@ -200,7 +208,14 @@ fun CreateAgentScreen(
                         strokeWidth = 2.dp
                     )
                 }
-                Text(if (uiState.isSaving) "Creating..." else "Create Agent")
+                Text(
+                    when {
+                        uiState.isSaving && isEditMode -> "Đang lưu..."
+                        uiState.isSaving -> "Đang tạo..."
+                        isEditMode -> "Lưu"
+                        else -> "Tạo"
+                    }
+                )
             }
 
             uiState.error?.let { error ->

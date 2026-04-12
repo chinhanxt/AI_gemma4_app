@@ -44,12 +44,15 @@ data class ChatRoute(
 @Serializable
 data object CreateAgentRoute : NavKey
 
+@Serializable
+data class EditAgentRoute(val agentId: Long) : NavKey
+
 private data class BottomNavItem(val label: String, val icon: ImageVector, val index: Int)
 
 private val bottomNavItems = listOf(
-    BottomNavItem("Agents", Icons.Default.School, 0),
-    BottomNavItem("Chat", Icons.Default.Chat, 1),
-    BottomNavItem("History", Icons.Default.History, 2)
+    BottomNavItem("Gia sư", Icons.Default.School, 0),
+    BottomNavItem("Trò chuyện", Icons.Default.Chat, 1),
+    BottomNavItem("Lịch sử", Icons.Default.History, 2)
 )
 
 @Composable
@@ -101,6 +104,9 @@ fun AppNavigation() {
                         },
                         onNavigateToCreateAgent = {
                             backStack.add(CreateAgentRoute)
+                        },
+                        onNavigateToEditAgent = { agentId ->
+                            backStack.add(EditAgentRoute(agentId = agentId))
                         }
                     )
                 }
@@ -126,6 +132,15 @@ fun AppNavigation() {
                             backStack.removeLastOrNull() // pop CreateAgentRoute
                             backStack.add(ChatRoute(agentId = agentId))
                             selectedTab = 1
+                        }
+                    )
+                }
+                entry<EditAgentRoute> { key ->
+                    CreateAgentScreen(
+                        agentId = key.agentId,
+                        onNavigateBack = { backStack.removeLastOrNull() },
+                        onAgentCreated = {
+                            backStack.removeLastOrNull() // pop EditAgentRoute
                         }
                     )
                 }

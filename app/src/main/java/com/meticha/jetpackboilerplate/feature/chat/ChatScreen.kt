@@ -110,7 +110,7 @@ fun ChatScreen(
                                     )
                                 }
                                 Text(
-                                    "Downloading model: ${dl.downloadedMB}MB / ${dl.totalMB}MB",
+                                    "Đang tải mô hình: ${dl.downloadedMB}MB / ${dl.totalMB}MB",
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(top = 8.dp)
                                 )
@@ -119,7 +119,7 @@ fun ChatScreen(
                         is ModelState.Loading -> {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator()
-                                Text("Loading AI model...", style = MaterialTheme.typography.bodyMedium)
+                                Text("Đang tải mô hình AI...", style = MaterialTheme.typography.bodyMedium)
                             }
                         }
                         is ModelState.Error -> Text(
@@ -158,13 +158,13 @@ fun ChatScreen(
                 Box(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
                     AsyncImage(
                         model = uiState.attachedImageUri,
-                        contentDescription = "Attached image",
+                        contentDescription = "Ảnh đính kèm",
                         modifier = Modifier.size(80.dp).clip(RoundedCornerShape(8.dp))
                     )
                     IconButton(
                         onClick = { viewModel.removeAttachedImage() },
                         modifier = Modifier.align(Alignment.TopEnd).size(24.dp)
-                    ) { Icon(Icons.Default.Close, contentDescription = "Remove image", modifier = Modifier.size(16.dp)) }
+                    ) { Icon(Icons.Default.Close, contentDescription = "Xóa ảnh", modifier = Modifier.size(16.dp)) }
                 }
             }
 
@@ -176,7 +176,7 @@ fun ChatScreen(
                 OutlinedTextField(
                     value = inputText, onValueChange = { inputText = it },
                     modifier = Modifier.weight(1f),
-                    placeholder = { Text("Ask your tutor...") },
+                    placeholder = { Text("Hỏi gia sư...") },
                     shape = RoundedCornerShape(24.dp), maxLines = 4,
                     enabled = modelState is ModelState.Ready && !uiState.isGenerating
                 )
@@ -190,7 +190,7 @@ fun ChatScreen(
                 IconButton(
                     onClick = { if (inputText.isNotBlank()) { viewModel.sendMessage(inputText); inputText = "" } },
                     enabled = inputText.isNotBlank() && modelState is ModelState.Ready && !uiState.isGenerating
-                ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Send") }
+                ) { Icon(Icons.AutoMirrored.Filled.Send, contentDescription = "Gửi") }
             }
         }
     }

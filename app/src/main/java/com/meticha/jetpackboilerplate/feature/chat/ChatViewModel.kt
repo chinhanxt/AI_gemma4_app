@@ -132,6 +132,7 @@ class ChatViewModel @Inject constructor(
             val responseBuilder = StringBuilder()
             inferenceJob = viewModelScope.launch {
                 try {
+                    val sentenceBuffer = StringBuilder()
                     inferenceService.generateResponse(
                         userMessage = text,
                         conversationHistory = history,
@@ -144,6 +145,25 @@ class ChatViewModel @Inject constructor(
                         _uiState.value = _uiState.value.copy(
                             streamingResponse = responseBuilder.toString()
                         )
+
+                        // Stream TTS: speak complete sentences as they arrive
+                        if (_uiState.value.isVoiceMode) {
+                            sentenceBuffer.append(token)
+                            val text = sentenceBuffer.toString()
+                            val lastSentenceEnd = text.lastIndexOfAny(charArrayOf('.', '?', '!', '\n'))
+                            if (lastSentenceEnd >= 0) {
+                                val toSpeak = text.substring(0, lastSentenceEnd + 1)
+                                ttsManager.speak(toSpeak)
+                                sentenceBuffer.clear()
+                                sentenceBuffer.append(text.substring(lastSentenceEnd + 1))
+                            }
+                        }
+                    }
+
+                    // Speak any remaining text
+                    if (_uiState.value.isVoiceMode) {
+                        val remaining = sentenceBuffer.toString().trim()
+                        if (remaining.isNotEmpty()) ttsManager.speak(remaining)
                     }
 
                     val fullResponse = responseBuilder.toString()
@@ -152,7 +172,6 @@ class ChatViewModel @Inject constructor(
                     _uiState.value = _uiState.value.copy(isGenerating = false, streamingResponse = "")
 
                     if (_uiState.value.isVoiceMode) {
-                        ttsManager.speak(fullResponse)
                         speechRecognizer.startListening()
                     }
                 } catch (e: Exception) {

@@ -19,7 +19,7 @@ import javax.inject.Singleton
 
 sealed class ModelState {
     data object NotLoaded : ModelState()
-    data class Scanning(val message: String = "Scanning device for model...") : ModelState()
+    data class Scanning(val message: String = "Đang quét thiết bị...") : ModelState()
     data class Downloading(val progress: Float = 0f, val downloadedMB: Long = 0, val totalMB: Long = 0) : ModelState()
     data class Loading(val progress: Float = 0f) : ModelState()
     data object Ready : ModelState()
@@ -55,7 +55,7 @@ class GemmaModelManager @Inject constructor(
 
         try {
             // Step 1: Scan for existing model
-            _modelState.value = ModelState.Scanning("Scanning device for model...")
+            _modelState.value = ModelState.Scanning("Đang quét thiết bị...")
             println("GemmaModelManager: Starting model scan...")
             var modelFile = findModelOnDevice()
 
@@ -71,7 +71,7 @@ class GemmaModelManager @Inject constructor(
             if (modelFile == null || !modelFile.exists()) {
                 // Don't overwrite a more specific error from downloadModel
                 if (_modelState.value !is ModelState.Error) {
-                    _modelState.value = ModelState.Error("Failed to obtain model file")
+                    _modelState.value = ModelState.Error("Không tìm thấy tệp mô hình")
                 }
                 return@withContext
             }
@@ -82,8 +82,8 @@ class GemmaModelManager @Inject constructor(
 
             if (availMB < 1500) {
                 _modelState.value = ModelState.Error(
-                    "Not enough RAM (${availMB}MB free, need ~2GB). " +
-                    "Close other apps and try again."
+                    "Không đủ RAM (còn ${availMB}MB, cần ~2GB). " +
+                    "Hãy đóng các ứng dụng khác và thử lại."
                 )
                 return@withContext
             }
@@ -99,13 +99,13 @@ class GemmaModelManager @Inject constructor(
                 println("GemmaModelManager: Model loaded successfully!")
             } else {
                 _modelState.value = ModelState.Error(
-                    "Failed to initialize model engine. Device may not have enough memory."
+                    "Không thể khởi tạo mô hình. Thiết bị có thể không đủ bộ nhớ."
                 )
             }
         } catch (e: Exception) {
             println("GemmaModelManager: ERROR: ${e.message}")
             e.printStackTrace()
-            _modelState.value = ModelState.Error("Failed to load model: ${e.message}")
+            _modelState.value = ModelState.Error("Không thể tải mô hình: ${e.message}")
         }
     }
 
@@ -136,13 +136,13 @@ class GemmaModelManager @Inject constructor(
         }
 
         for (location in searchLocations) {
-            _modelState.value = ModelState.Scanning("Checking: ${location.name}...")
+            _modelState.value = ModelState.Scanning("Đang kiểm tra: ${location.name}...")
             println("GemmaModelManager: Scanning: ${location.absolutePath} exists=${location.exists()} size=${if (location.exists()) location.length() else 0}")
             if (location.exists() && location.length() > MIN_MODEL_SIZE_BYTES) {
                 println("GemmaModelManager: Found valid model: ${location.absolutePath} (${location.length() / 1_000_000}MB)")
                 val internalPath = getInternalModelPath()
                 if (location.absolutePath != internalPath.absolutePath) {
-                    _modelState.value = ModelState.Scanning("Copying model to app storage...")
+                    _modelState.value = ModelState.Scanning("Đang sao chép mô hình vào bộ nhớ ứng dụng...")
                     location.copyTo(internalPath, overwrite = true)
                     return internalPath
                 }
@@ -160,7 +160,7 @@ class GemmaModelManager @Inject constructor(
                     if (file.name.contains("gemma", ignoreCase = true) &&
                         file.length() > MIN_MODEL_SIZE_BYTES) {
                         val internalPath = getInternalModelPath()
-                        _modelState.value = ModelState.Scanning("Copying model to app storage...")
+                        _modelState.value = ModelState.Scanning("Đang sao chép mô hình vào bộ nhớ ứng dụng...")
                         file.copyTo(internalPath, overwrite = true)
                         return internalPath
                     }
@@ -203,7 +203,7 @@ class GemmaModelManager @Inject constructor(
                     println("GemmaModelManager: Redirect to: $redirectUrl")
                     connection.disconnect()
                     if (redirectUrl == null) {
-                        _modelState.value = ModelState.Error("Download redirect with no location")
+                        _modelState.value = ModelState.Error("Tải xuống thất bại: redirect không có địa chỉ")
                         return null
                     }
                     currentUrl = redirectUrl
@@ -214,7 +214,7 @@ class GemmaModelManager @Inject constructor(
                 if (responseCode != HttpURLConnection.HTTP_OK) {
                     println("GemmaModelManager: Download failed HTTP $responseCode")
                     _modelState.value = ModelState.Error(
-                        "Download failed (HTTP $responseCode). Check internet connection."
+                        "Tải xuống thất bại (HTTP $responseCode). Kiểm tra kết nối internet."
                     )
                     connection.disconnect()
                     return null
@@ -225,7 +225,7 @@ class GemmaModelManager @Inject constructor(
             }
 
             if (connection == null) {
-                _modelState.value = ModelState.Error("Too many redirects")
+                _modelState.value = ModelState.Error("Quá nhiều lần chuyển hướng")
                 return null
             }
 
@@ -270,7 +270,7 @@ class GemmaModelManager @Inject constructor(
                 println("GemmaModelManager: Downloaded file too small: ${tempFile.length()}")
                 tempFile.delete()
                 _modelState.value = ModelState.Error(
-                    "Downloaded file too small (${tempFile.length() / 1_000_000}MB). May be corrupted."
+                    "Tệp tải xuống quá nhỏ (${tempFile.length() / 1_000_000}MB). Có thể bị lỗi."
                 )
                 return null
             }
@@ -278,7 +278,7 @@ class GemmaModelManager @Inject constructor(
             tempFile.delete()
             println("GemmaModelManager: Download exception: ${e.javaClass.simpleName}: ${e.message}")
             e.printStackTrace()
-            _modelState.value = ModelState.Error("Download failed: ${e.message}")
+            _modelState.value = ModelState.Error("Tải xuống thất bại: ${e.message}")
             return null
         }
     }

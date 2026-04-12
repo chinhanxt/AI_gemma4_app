@@ -10,6 +10,7 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class CreateAgentUiState(
+    val editingAgentId: Long? = null,
     val name: String = "",
     val icon: String = "School",
     val color: Long? = null,
@@ -17,7 +18,7 @@ data class CreateAgentUiState(
     val isAdvancedMode: Boolean = false,
     // Simple mode fields
     val expertise: String = "",
-    val language: String = "English",
+    val language: String = "Vietnamese",
     val extraInstructions: String = "",
     // Advanced mode field
     val systemPrompt: String = "",
@@ -26,6 +27,8 @@ data class CreateAgentUiState(
     val savedAgentId: Long? = null,
     val error: String? = null
 ) {
+    val isEditMode: Boolean get() = editingAgentId != null
+
     val generatedSystemPrompt: String
         get() = buildString {
             if (expertise.isNotBlank()) append("You are an expert tutor in $expertise. ")
@@ -48,6 +51,22 @@ class CreateAgentViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(CreateAgentUiState())
     val uiState: StateFlow<CreateAgentUiState> = _uiState
 
+    fun loadAgent(agentId: Long) {
+        viewModelScope.launch {
+            val agent = repository.getAgentById(agentId) ?: return@launch
+            _uiState.value = _uiState.value.copy(
+                editingAgentId = agentId,
+                name = agent.name,
+                icon = agent.icon ?: "School",
+                color = agent.color,
+                style = agent.style ?: "socratic",
+                isAdvancedMode = true,
+                systemPrompt = agent.systemPrompt,
+                greeting = agent.greeting ?: ""
+            )
+        }
+    }
+
     fun setName(value: String) { _uiState.value = _uiState.value.copy(name = value) }
     fun setIcon(value: String) { _uiState.value = _uiState.value.copy(icon = value) }
     fun setColor(value: Long?) { _uiState.value = _uiState.value.copy(color = value) }
@@ -67,19 +86,34 @@ class CreateAgentViewModel @Inject constructor(
         _uiState.value = state.copy(isSaving = true)
         viewModelScope.launch {
             try {
-                val id = repository.createAgent(
-                    name = state.name.trim(),
-                    icon = state.icon,
-                    color = state.color,
-                    systemPrompt = state.effectiveSystemPrompt,
-                    greeting = state.greeting.trim().ifBlank { null },
-                    style = state.style
-                )
-                _uiState.value = _uiState.value.copy(isSaving = false, savedAgentId = id)
+                if (state.isEditMode) {
+                    val existing = repository.getAgentById(state.editingAgentId!!) ?: throw Exception("Không tìm thấy gia sư")
+                    repository.updateAgent(
+                        existing.copy(
+                            name = state.name.trim(),
+                            icon = state.icon,
+                            color = state.color,
+                            systemPrompt = state.effectiveSystemPrompt,
+                            greeting = state.greeting.trim().ifBlank { null },
+                            style = state.style
+                        )
+                    )
+                    _uiState.value = _uiState.value.copy(isSaving = false, savedAgentId = state.editingAgentId)
+                } else {
+                    val id = repository.createAgent(
+                        name = state.name.trim(),
+                        icon = state.icon,
+                        color = state.color,
+                        systemPrompt = state.effectiveSystemPrompt,
+                        greeting = state.greeting.trim().ifBlank { null },
+                        style = state.style
+                    )
+                    _uiState.value = _uiState.value.copy(isSaving = false, savedAgentId = id)
+                }
             } catch (e: Exception) {
                 _uiState.value = _uiState.value.copy(
                     isSaving = false,
-                    error = e.message ?: "Failed to create agent"
+                    error = e.message ?: "Không thể lưu gia sư"
                 )
             }
         }

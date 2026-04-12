@@ -50,16 +50,18 @@ import com.meticha.jetpackboilerplate.data.local.entity.AgentEntity
 fun AgentsScreen(
     onNavigateToChat: (agentId: Long) -> Unit,
     onNavigateToCreateAgent: () -> Unit,
+    onNavigateToEditAgent: (agentId: Long) -> Unit,
     viewModel: AgentsViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
     var agentToDelete by remember { mutableStateOf<AgentEntity?>(null) }
+    var agentForOptions by remember { mutableStateOf<AgentEntity?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("AI Agents") }) },
+        topBar = { TopAppBar(title = { Text("Gia sư AI") }) },
         floatingActionButton = {
             FloatingActionButton(onClick = onNavigateToCreateAgent) {
-                Icon(Icons.Default.Add, contentDescription = "Create agent")
+                Icon(Icons.Default.Add, contentDescription = "Tạo gia sư")
             }
         }
     ) { padding ->
@@ -76,12 +78,12 @@ fun AgentsScreen(
                         tint = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "No agents yet",
+                        "Chưa có gia sư nào",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     Text(
-                        "Tap + to create your first AI agent",
+                        "Nhấn + để tạo gia sư AI đầu tiên",
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -97,26 +99,26 @@ fun AgentsScreen(
             ) {
                 if (uiState.presetAgents.isNotEmpty()) {
                     item(span = { GridItemSpan(2) }) {
-                        SectionHeader("PRESET AGENTS")
+                        SectionHeader("GIA SƯ CÓ SẴN")
                     }
                     items(uiState.presetAgents, key = { it.id }) { agent ->
                         AgentCard(
                             agent = agent,
                             onClick = { onNavigateToChat(agent.id) },
-                            onLongClick = null // Presets cannot be deleted
+                            onLongClick = { agentForOptions = agent }
                         )
                     }
                 }
 
                 if (uiState.myAgents.isNotEmpty()) {
                     item(span = { GridItemSpan(2) }) {
-                        SectionHeader("MY AGENTS")
+                        SectionHeader("GIA SƯ CỦA TÔI")
                     }
                     items(uiState.myAgents, key = { it.id }) { agent ->
                         AgentCard(
                             agent = agent,
                             onClick = { onNavigateToChat(agent.id) },
-                            onLongClick = { agentToDelete = agent }
+                            onLongClick = { agentForOptions = agent }
                         )
                     }
                 }
@@ -124,19 +126,41 @@ fun AgentsScreen(
         }
     }
 
+    // Options dialog (Edit / Delete)
+    agentForOptions?.let { agent ->
+        AlertDialog(
+            onDismissRequest = { agentForOptions = null },
+            title = { Text(agent.name) },
+            text = { Text("Bạn muốn làm gì với gia sư này?") },
+            confirmButton = {
+                TextButton(onClick = {
+                    agentForOptions = null
+                    onNavigateToEditAgent(agent.id)
+                }) { Text("Chỉnh sửa") }
+            },
+            dismissButton = {
+                TextButton(onClick = {
+                    agentForOptions = null
+                    agentToDelete = agent
+                }) { Text("Xóa", color = MaterialTheme.colorScheme.error) }
+            }
+        )
+    }
+
+    // Delete confirmation dialog
     agentToDelete?.let { agent ->
         AlertDialog(
             onDismissRequest = { agentToDelete = null },
-            title = { Text("Delete Agent") },
-            text = { Text("Delete \"${agent.name}\"? This cannot be undone.") },
+            title = { Text("Xóa gia sư") },
+            text = { Text("Xóa \"${agent.name}\"? Không thể hoàn tác.") },
             confirmButton = {
                 TextButton(onClick = {
                     viewModel.deleteAgent(agent.id)
                     agentToDelete = null
-                }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
+                }) { Text("Xóa", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = {
-                TextButton(onClick = { agentToDelete = null }) { Text("Cancel") }
+                TextButton(onClick = { agentToDelete = null }) { Text("Hủy") }
             }
         )
     }

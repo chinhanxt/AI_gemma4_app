@@ -47,10 +47,10 @@ fun HistoryScreen(
     val searchQuery by viewModel.searchQuery.collectAsState()
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("History") }) },
+        topBar = { TopAppBar(title = { Text("Lịch sử") }) },
         floatingActionButton = {
             FloatingActionButton(onClick = onNewChat, containerColor = MaterialTheme.colorScheme.primaryContainer) {
-                Icon(Icons.Default.Chat, contentDescription = "New chat")
+                Icon(Icons.Default.Chat, contentDescription = "Trò chuyện mới")
             }
         }
     ) { padding ->
@@ -58,7 +58,7 @@ fun HistoryScreen(
             OutlinedTextField(
                 value = searchQuery, onValueChange = { viewModel.updateSearch(it) },
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                placeholder = { Text("Search conversations...") },
+                placeholder = { Text("Tìm kiếm cuộc trò chuyện...") },
                 leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
                 singleLine = true
             )
@@ -71,7 +71,7 @@ fun HistoryScreen(
                 ) {
                     Icon(Icons.Default.History, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(
-                        if (searchQuery.isBlank()) "No conversations yet" else "No results found",
+                        if (searchQuery.isBlank()) "Chưa có cuộc trò chuyện nào" else "Không tìm thấy kết quả",
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(top = 16.dp)
@@ -98,11 +98,11 @@ private fun ConversationItem(conversation: ConversationEntity, onClick: () -> Un
     ListItem(
         modifier = Modifier.clickable(onClick = onClick),
         headlineContent = { Text(conversation.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-        supportingContent = { Text(conversation.summary ?: "No messages yet", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) },
+        supportingContent = { Text(conversation.summary ?: "Chưa có tin nhắn", maxLines = 2, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall) },
         overlineContent = { Text(dateFormat.format(Date(conversation.updatedAt)), style = MaterialTheme.typography.labelSmall) },
         trailingContent = {
             IconButton(onClick = onDelete) {
-                Icon(Icons.Default.Delete, contentDescription = "Delete conversation", tint = MaterialTheme.colorScheme.error)
+                Icon(Icons.Default.Delete, contentDescription = "Xóa cuộc trò chuyện", tint = MaterialTheme.colorScheme.error)
             }
         }
     )
