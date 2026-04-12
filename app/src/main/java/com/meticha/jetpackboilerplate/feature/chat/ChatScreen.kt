@@ -20,6 +20,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -76,6 +77,35 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
             if (modelState !is ModelState.Ready) {
                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
                     when (modelState) {
+                        is ModelState.Scanning -> {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator()
+                                Text(
+                                    (modelState as ModelState.Scanning).message,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                            }
+                        }
+                        is ModelState.Downloading -> {
+                            val dl = modelState as ModelState.Downloading
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                if (dl.progress > 0f) {
+                                    LinearProgressIndicator(
+                                        progress = { dl.progress },
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp)
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp)
+                                    )
+                                }
+                                Text(
+                                    "Downloading model: ${dl.downloadedMB}MB / ${dl.totalMB}MB",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(top = 8.dp)
+                                )
+                            }
+                        }
                         is ModelState.Loading -> {
                             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                                 CircularProgressIndicator()
