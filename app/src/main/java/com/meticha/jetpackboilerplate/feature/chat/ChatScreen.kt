@@ -51,12 +51,14 @@ import com.meticha.jetpackboilerplate.voice.SpeechState
 @Composable
 fun ChatScreen(
     conversationId: Long? = null,
+    agentId: Long? = null,
     viewModel: ChatViewModel = hiltViewModel()
 ) {
     // Set conversation ID when navigating from history
     LaunchedEffect(conversationId) {
         conversationId?.let { viewModel.setConversationId(it) }
     }
+    // agentId is loaded by ChatViewModel.init via SavedStateHandle — no additional call needed
 
     val uiState by viewModel.uiState.collectAsState()
     val messages by viewModel.messages.collectAsState()

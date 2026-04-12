@@ -3,9 +3,9 @@ package com.meticha.jetpackboilerplate.di
 import android.content.Context
 import androidx.room.Room
 import com.meticha.jetpackboilerplate.data.local.AppDatabase
+import com.meticha.jetpackboilerplate.data.local.dao.AgentDao
 import com.meticha.jetpackboilerplate.data.local.dao.ConversationDao
 import com.meticha.jetpackboilerplate.data.local.dao.MessageDao
-import com.meticha.jetpackboilerplate.data.local.dao.TopicDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -24,11 +24,13 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             "ai_tutor.db"
-        ).build()
+        )
+            .addMigrations(AppDatabase.MIGRATION_1_2)
+            .build()
     }
 
     @Provides
-    fun provideTopicDao(db: AppDatabase): TopicDao = db.topicDao()
+    fun provideAgentDao(db: AppDatabase): AgentDao = db.agentDao()
 
     @Provides
     fun provideConversationDao(db: AppDatabase): ConversationDao = db.conversationDao()

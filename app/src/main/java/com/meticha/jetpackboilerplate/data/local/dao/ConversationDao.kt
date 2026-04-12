@@ -12,8 +12,8 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations ORDER BY updatedAt DESC")
     fun getAllConversations(): Flow<List<ConversationEntity>>
 
-    @Query("SELECT * FROM conversations WHERE topicId = :topicId ORDER BY updatedAt DESC")
-    fun getConversationsByTopic(topicId: Long): Flow<List<ConversationEntity>>
+    @Query("SELECT * FROM conversations WHERE agentId = :agentId ORDER BY updatedAt DESC")
+    fun getConversationsByAgent(agentId: Long): Flow<List<ConversationEntity>>
 
     @Query("SELECT * FROM conversations WHERE title LIKE '%' || :query || '%' OR summary LIKE '%' || :query || '%' ORDER BY updatedAt DESC")
     fun searchConversations(query: String): Flow<List<ConversationEntity>>

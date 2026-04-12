@@ -9,18 +9,18 @@ import androidx.room.PrimaryKey
     tableName = "conversations",
     foreignKeys = [
         ForeignKey(
-            entity = TopicEntity::class,
+            entity = AgentEntity::class,
             parentColumns = ["id"],
-            childColumns = ["topicId"],
+            childColumns = ["agentId"],
             onDelete = ForeignKey.SET_NULL
         )
     ],
-    indices = [Index("topicId")]
+    indices = [Index("agentId")]
 )
 data class ConversationEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val title: String,
-    val topicId: Long? = null,
+    val agentId: Long? = null,
     val createdAt: Long = System.currentTimeMillis(),
     val updatedAt: Long = System.currentTimeMillis(),
     val summary: String? = null

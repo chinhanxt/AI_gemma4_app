@@ -14,26 +14,44 @@ class GemmaInferenceService @Inject constructor(
     private val modelManager: GemmaModelManager
 ) {
     companion object {
-        private const val SYSTEM_PROMPT = """You are a helpful university tutor. Your role is to:
-- Guide students to understanding through the Socratic method
-- Ask clarifying questions before giving direct answers
-- Break down complex topics step-by-step
-- Use examples and analogies relevant to university coursework
-- When showing math, use LaTeX notation with $ delimiters
-- Be encouraging and patient"""
-
         private const val MAX_CONTEXT_MESSAGES = 10
+
+        private const val STYLE_SOCRATIC =
+            "Guide the student with questions. Don't give direct answers immediately. " +
+            "Ask clarifying questions to help them think through the problem."
+
+        private const val STYLE_DIRECT =
+            "Give clear, concise answers. Be straightforward and efficient."
+
+        private const val STYLE_STEPBYSTEP =
+            "Break down every answer into numbered steps. Show your reasoning at each step."
+
+        private val FALLBACK_SYSTEM_PROMPT =
+            "You are a helpful university tutor. Guide students to understanding through " +
+            "the Socratic method. Ask clarifying questions before giving direct answers. " +
+            "Break down complex topics step-by-step. Use examples and analogies relevant " +
+            "to university coursework. When showing math, use LaTeX notation with \$ delimiters. " +
+            "Be encouraging and patient."
+
+        fun styleModifier(style: String): String = when (style) {
+            "socratic" -> STYLE_SOCRATIC
+            "direct" -> STYLE_DIRECT
+            "stepbystep" -> STYLE_STEPBYSTEP
+            else -> STYLE_SOCRATIC
+        }
     }
 
     fun generateResponse(
         userMessage: String,
         conversationHistory: List<Pair<String, String>>,
-        image: Bitmap? = null
+        image: Bitmap? = null,
+        agentSystemPrompt: String = FALLBACK_SYSTEM_PROMPT,
+        style: String = "socratic"
     ): Flow<String> = flow {
         val engine = modelManager.getEngine()
             ?: throw IllegalStateException("Model not loaded")
 
-        val prompt = buildPrompt(userMessage, conversationHistory)
+        val prompt = buildPrompt(userMessage, conversationHistory, agentSystemPrompt, style)
 
         val fullPrompt = if (image != null) {
             "$prompt\n[An image was attached by the student]"
@@ -53,12 +71,17 @@ class GemmaInferenceService @Inject constructor(
 
     private fun buildPrompt(
         userMessage: String,
-        conversationHistory: List<Pair<String, String>>
+        conversationHistory: List<Pair<String, String>>,
+        agentSystemPrompt: String,
+        style: String
     ): String {
         val recentHistory = conversationHistory.takeLast(MAX_CONTEXT_MESSAGES)
+        val modifier = styleModifier(style)
 
         return buildString {
-            appendLine(SYSTEM_PROMPT)
+            appendLine(agentSystemPrompt)
+            appendLine()
+            appendLine(modifier)
             appendLine()
             for ((role, content) in recentHistory) {
                 val label = if (role == "USER") "Student" else "Tutor"

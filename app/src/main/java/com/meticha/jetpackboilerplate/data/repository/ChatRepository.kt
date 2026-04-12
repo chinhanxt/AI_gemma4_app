@@ -1,11 +1,11 @@
 package com.meticha.jetpackboilerplate.data.repository
 
+import com.meticha.jetpackboilerplate.data.local.dao.AgentDao
 import com.meticha.jetpackboilerplate.data.local.dao.ConversationDao
 import com.meticha.jetpackboilerplate.data.local.dao.MessageDao
-import com.meticha.jetpackboilerplate.data.local.dao.TopicDao
+import com.meticha.jetpackboilerplate.data.local.entity.AgentEntity
 import com.meticha.jetpackboilerplate.data.local.entity.ConversationEntity
 import com.meticha.jetpackboilerplate.data.local.entity.MessageEntity
-import com.meticha.jetpackboilerplate.data.local.entity.TopicEntity
 import kotlinx.coroutines.flow.Flow
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,13 +14,15 @@ import javax.inject.Singleton
 class ChatRepository @Inject constructor(
     private val conversationDao: ConversationDao,
     private val messageDao: MessageDao,
-    private val topicDao: TopicDao
+    private val agentDao: AgentDao
 ) {
+    // --- Conversations ---
+
     fun getAllConversations(): Flow<List<ConversationEntity>> =
         conversationDao.getAllConversations()
 
-    fun getConversationsByTopic(topicId: Long): Flow<List<ConversationEntity>> =
-        conversationDao.getConversationsByTopic(topicId)
+    fun getConversationsByAgent(agentId: Long): Flow<List<ConversationEntity>> =
+        conversationDao.getConversationsByAgent(agentId)
 
     fun searchConversations(query: String): Flow<List<ConversationEntity>> =
         conversationDao.searchConversations(query)
@@ -28,17 +30,16 @@ class ChatRepository @Inject constructor(
     suspend fun getConversationById(id: Long): ConversationEntity? =
         conversationDao.getConversationById(id)
 
-    suspend fun createConversation(title: String, topicId: Long? = null): Long {
-        return conversationDao.insert(
-            ConversationEntity(title = title, topicId = topicId)
-        )
-    }
+    suspend fun createConversation(title: String, agentId: Long? = null): Long =
+        conversationDao.insert(ConversationEntity(title = title, agentId = agentId))
 
     suspend fun updateConversation(conversation: ConversationEntity) =
         conversationDao.update(conversation)
 
     suspend fun deleteConversation(id: Long) =
         conversationDao.deleteById(id)
+
+    // --- Messages ---
 
     fun getMessages(conversationId: Long): Flow<List<MessageEntity>> =
         messageDao.getMessagesForConversation(conversationId)
@@ -76,12 +77,32 @@ class ChatRepository @Inject constructor(
         return messageId
     }
 
-    fun getAllTopics(): Flow<List<TopicEntity>> = topicDao.getAllTopics()
+    // --- Agents ---
 
-    suspend fun createTopic(name: String, icon: String? = null, color: Long? = null): Long =
-        topicDao.insert(TopicEntity(name = name, icon = icon, color = color))
+    fun getAllAgents(): Flow<List<AgentEntity>> = agentDao.getAllAgents()
 
-    suspend fun updateTopic(topic: TopicEntity) = topicDao.update(topic)
+    suspend fun getAgentById(id: Long): AgentEntity? = agentDao.getAgentById(id)
 
-    suspend fun deleteTopic(id: Long) = topicDao.deleteById(id)
+    suspend fun createAgent(
+        name: String,
+        icon: String? = null,
+        color: Long? = null,
+        systemPrompt: String,
+        greeting: String? = null,
+        style: String = "socratic"
+    ): Long = agentDao.insert(
+        AgentEntity(
+            name = name,
+            icon = icon,
+            color = color,
+            systemPrompt = systemPrompt,
+            greeting = greeting,
+            style = style,
+            isPreset = false
+        )
+    )
+
+    suspend fun updateAgent(agent: AgentEntity) = agentDao.update(agent)
+
+    suspend fun deleteAgent(id: Long) = agentDao.deleteById(id)
 }

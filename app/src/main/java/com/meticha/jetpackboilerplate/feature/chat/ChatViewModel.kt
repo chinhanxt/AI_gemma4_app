@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.meticha.jetpackboilerplate.ai.GemmaInferenceService
 import com.meticha.jetpackboilerplate.ai.GemmaModelManager
+import com.meticha.jetpackboilerplate.data.local.entity.AgentEntity
 import com.meticha.jetpackboilerplate.data.local.entity.MessageEntity
 import com.meticha.jetpackboilerplate.data.repository.ChatRepository
 import com.meticha.jetpackboilerplate.voice.SpeechRecognizerManager
@@ -22,6 +23,7 @@ import javax.inject.Inject
 
 data class ChatUiState(
     val conversationId: Long? = null,
+    val agent: AgentEntity? = null,
     val isGenerating: Boolean = false,
     val streamingResponse: String = "",
     val isVoiceMode: Boolean = false,
@@ -40,6 +42,7 @@ class ChatViewModel @Inject constructor(
 ) : ViewModel() {
 
     private val initialConversationId: Long? = savedStateHandle.get<Long>("conversationId")
+    private val initialAgentId: Long? = savedStateHandle.get<Long>("agentId")
 
     private val _uiState = MutableStateFlow(ChatUiState(conversationId = initialConversationId))
     val uiState: StateFlow<ChatUiState> = _uiState
@@ -69,6 +72,19 @@ class ChatViewModel @Inject constructor(
                 if (_uiState.value.isVoiceMode) sendMessage(text)
             }
         }
+
+        // Load agent from either agentId (new chat) or existing conversation's agentId
+        viewModelScope.launch {
+            val agentId = initialAgentId ?: run {
+                initialConversationId?.let { convId ->
+                    repository.getConversationById(convId)?.agentId
+                }
+            }
+            if (agentId != null) {
+                val agent = repository.getAgentById(agentId)
+                _uiState.value = _uiState.value.copy(agent = agent)
+            }
+        }
     }
 
     fun sendMessage(text: String, imageBitmap: Bitmap? = null) {
@@ -76,9 +92,22 @@ class ChatViewModel @Inject constructor(
 
         viewModelScope.launch {
             var convId = _uiState.value.conversationId
+            val agent = _uiState.value.agent
+
             if (convId == null) {
-                convId = repository.createConversation(text.take(50))
+                // Create conversation linked to agent, then show greeting if present
+                convId = repository.createConversation(text.take(50), agentId = agent?.id)
                 _uiState.value = _uiState.value.copy(conversationId = convId)
+
+                // Add agent greeting as first AI message
+                val greeting = agent?.greeting
+                if (!greeting.isNullOrBlank()) {
+                    repository.addMessage(
+                        conversationId = convId,
+                        role = "AI",
+                        content = greeting
+                    )
+                }
             }
 
             repository.addMessage(
@@ -103,13 +132,19 @@ class ChatViewModel @Inject constructor(
             val responseBuilder = StringBuilder()
             inferenceJob = viewModelScope.launch {
                 try {
-                    inferenceService.generateResponse(text, history, imageBitmap)
-                        .collect { token ->
-                            responseBuilder.append(token)
-                            _uiState.value = _uiState.value.copy(
-                                streamingResponse = responseBuilder.toString()
-                            )
-                        }
+                    inferenceService.generateResponse(
+                        userMessage = text,
+                        conversationHistory = history,
+                        image = imageBitmap,
+                        agentSystemPrompt = agent?.systemPrompt
+                            ?: "You are a helpful university tutor.",
+                        style = agent?.style ?: "socratic"
+                    ).collect { token ->
+                        responseBuilder.append(token)
+                        _uiState.value = _uiState.value.copy(
+                            streamingResponse = responseBuilder.toString()
+                        )
+                    }
 
                     val fullResponse = responseBuilder.toString()
                     repository.addMessage(conversationId = convId, role = "AI", content = fullResponse)
@@ -133,6 +168,14 @@ class ChatViewModel @Inject constructor(
     fun setConversationId(id: Long) {
         if (_uiState.value.conversationId != id) {
             _uiState.value = _uiState.value.copy(conversationId = id)
+            // Load agent from conversation
+            viewModelScope.launch {
+                val agentId = repository.getConversationById(id)?.agentId
+                if (agentId != null) {
+                    val agent = repository.getAgentById(agentId)
+                    _uiState.value = _uiState.value.copy(agent = agent)
+                }
+            }
         }
     }
 

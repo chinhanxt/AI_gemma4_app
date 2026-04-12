@@ -23,31 +23,38 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
+import com.meticha.jetpackboilerplate.feature.agents.AgentsScreen
+import com.meticha.jetpackboilerplate.feature.agents.CreateAgentScreen
 import com.meticha.jetpackboilerplate.feature.chat.ChatScreen
 import com.meticha.jetpackboilerplate.feature.history.HistoryScreen
-import com.meticha.jetpackboilerplate.feature.topics.TopicsScreen
 import kotlinx.serialization.Serializable
 
 @Serializable
-data object TopicsRoute : NavKey
+data object AgentsRoute : NavKey
 
 @Serializable
 data object HistoryRoute : NavKey
 
 @Serializable
-data class ChatRoute(val conversationId: Long? = null) : NavKey
+data class ChatRoute(
+    val conversationId: Long? = null,
+    val agentId: Long? = null
+) : NavKey
+
+@Serializable
+data object CreateAgentRoute : NavKey
 
 private data class BottomNavItem(val label: String, val icon: ImageVector, val index: Int)
 
 private val bottomNavItems = listOf(
-    BottomNavItem("Topics", Icons.Default.School, 0),
+    BottomNavItem("Agents", Icons.Default.School, 0),
     BottomNavItem("Chat", Icons.Default.Chat, 1),
     BottomNavItem("History", Icons.Default.History, 2)
 )
 
 @Composable
 fun AppNavigation() {
-    val backStack = rememberNavBackStack(TopicsRoute)
+    val backStack = rememberNavBackStack(AgentsRoute)
     var selectedTab by rememberSaveable { mutableIntStateOf(0) }
 
     Scaffold(
@@ -60,10 +67,10 @@ fun AppNavigation() {
                             selectedTab = item.index
                             while (backStack.size > 1) { backStack.removeLastOrNull() }
                             val route: NavKey = when (item.index) {
-                                0 -> TopicsRoute
+                                0 -> AgentsRoute
                                 1 -> ChatRoute()
                                 2 -> HistoryRoute
-                                else -> TopicsRoute
+                                else -> AgentsRoute
                             }
                             if (backStack.lastOrNull() != route) {
                                 backStack.removeLastOrNull()
@@ -86,28 +93,40 @@ fun AppNavigation() {
             backStack = backStack,
             onBack = { backStack.removeLastOrNull() },
             entryProvider = entryProvider {
-                entry<TopicsRoute> {
-                    TopicsScreen(
-                        onNavigateToChat = { conversationId ->
-                            backStack.add(ChatRoute(conversationId))
+                entry<AgentsRoute> {
+                    AgentsScreen(
+                        onNavigateToChat = { agentId ->
+                            backStack.add(ChatRoute(agentId = agentId))
                             selectedTab = 1
                         },
-                        onNavigateToChatWithTopic = { topicId ->
-                            backStack.add(ChatRoute())
-                            selectedTab = 1
+                        onNavigateToCreateAgent = {
+                            backStack.add(CreateAgentRoute)
                         }
                     )
                 }
                 entry<ChatRoute> { key ->
-                    ChatScreen(conversationId = key.conversationId)
+                    ChatScreen(
+                        conversationId = key.conversationId,
+                        agentId = key.agentId
+                    )
                 }
                 entry<HistoryRoute> {
                     HistoryScreen(
                         onNavigateToChat = { conversationId ->
-                            backStack.add(ChatRoute(conversationId))
+                            backStack.add(ChatRoute(conversationId = conversationId))
                             selectedTab = 1
                         },
                         onNewChat = { backStack.add(ChatRoute()); selectedTab = 1 }
+                    )
+                }
+                entry<CreateAgentRoute> {
+                    CreateAgentScreen(
+                        onNavigateBack = { backStack.removeLastOrNull() },
+                        onAgentCreated = { agentId ->
+                            backStack.removeLastOrNull() // pop CreateAgentRoute
+                            backStack.add(ChatRoute(agentId = agentId))
+                            selectedTab = 1
+                        }
                     )
                 }
             }

@@ -1,8 +1,8 @@
 package com.meticha.jetpackboilerplate.data.repository
 
+import com.meticha.jetpackboilerplate.data.local.dao.AgentDao
 import com.meticha.jetpackboilerplate.data.local.dao.ConversationDao
 import com.meticha.jetpackboilerplate.data.local.dao.MessageDao
-import com.meticha.jetpackboilerplate.data.local.dao.TopicDao
 import com.meticha.jetpackboilerplate.data.local.entity.ConversationEntity
 import com.meticha.jetpackboilerplate.data.local.entity.MessageEntity
 import kotlinx.coroutines.flow.first
@@ -21,11 +21,11 @@ class ChatRepositoryTest {
     private lateinit var repository: ChatRepository
     private val conversationDao: ConversationDao = mock()
     private val messageDao: MessageDao = mock()
-    private val topicDao: TopicDao = mock()
+    private val agentDao: AgentDao = mock()
 
     @Before
     fun setup() {
-        repository = ChatRepository(conversationDao, messageDao, topicDao)
+        repository = ChatRepository(conversationDao, messageDao, agentDao)
     }
 
     @Test
