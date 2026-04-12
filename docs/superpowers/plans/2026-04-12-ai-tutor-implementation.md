@@ -4,11 +4,11 @@
 
 **Goal:** Build an on-device AI tutor app for university students with chat, voice conversation, image input, LaTeX rendering, topic organization, and conversation history.
 
-**Architecture:** Monolithic single-module MVVM with Hilt DI and Jetpack Navigation 3. All AI inference runs on-device via MediaPipe Tasks GenAI (Gemma 3n E2B IT). All data persisted locally with Room. Voice via Android native SpeechRecognizer + TTS.
+**Architecture:** Monolithic single-module MVVM with Hilt DI and Jetpack Navigation 3. All AI inference runs on-device via LiteRT-LM (Gemma 4 E2B IT). All data persisted locally with Room. Voice via Android native SpeechRecognizer + TTS.
 
-**Tech Stack:** Kotlin, Jetpack Compose (alpha BOM), Material 3 Expressive, Hilt, Navigation 3, Room, MediaPipe Tasks GenAI, Coil, KaTeX (bundled), Android SpeechRecognizer, Android TTS.
+**Tech Stack:** Kotlin, Jetpack Compose (alpha BOM), Material 3 Expressive, Hilt, Navigation 3, Room, LiteRT-LM (`com.google.ai.edge.litertlm:litertlm-android:0.9.0-alpha01`), Coil, KaTeX (bundled), Android SpeechRecognizer, Android TTS.
 
-**Note on Gemma version:** The spec targets Gemma 4 E2B IT, but as of April 2026 Google AI Edge only supports up to Gemma 3n E2B IT via `com.google.mediapipe:tasks-genai:0.10.27`. This plan uses Gemma 3n E2B IT. When Gemma 4 support lands (likely via LiteRT-LM `com.google.ai.edge.litert:litert-lm`), the `GemmaModelManager` can be updated to point to the new model file with minimal code changes.
+**Gemma 4 model:** Download `.litertlm` file from `https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm` (~2.58 GB). The LiteRT-LM `Engine` + `Conversation` API is used for inference with GPU backend support.
 
 ---
 
@@ -21,7 +21,7 @@
 - `app/src/main/java/com/meticha/jetpackboilerplate/details/DetailScreenViewModel.kt`
 
 ### Files to Modify
-- `app/build.gradle.kts` — add Room, MediaPipe, Coil, KSP Room compiler deps
+- `app/build.gradle.kts` — add Room, LiteRT-LM, Coil, KSP Room compiler deps
 - `gradle/libs.versions.toml` — add version catalog entries
 - `app/src/main/AndroidManifest.xml` — add RECORD_AUDIO, CAMERA permissions
 - `app/src/main/java/com/meticha/jetpackboilerplate/navigation/AppNavigation.kt` — replace with new routes
@@ -77,14 +77,14 @@ Add to `gradle/libs.versions.toml`:
 ```toml
 # In [versions] section, add after existing entries:
 room = "2.7.1"
-mediapipeGenai = "0.10.27"
+litertlm = "0.9.0-alpha01"
 coil = "3.1.0"
 
 # In [libraries] section, add:
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
-mediapipe-tasks-genai = { group = "com.google.mediapipe", name = "tasks-genai", version.ref = "mediapipeGenai" }
+litertlm-android = { group = "com.google.ai.edge.litertlm", name = "litertlm-android", version.ref = "litertlm" }
 coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref = "coil" }
 ```
 
@@ -98,8 +98,8 @@ implementation(libs.androidx.room.runtime)
 implementation(libs.androidx.room.ktx)
 ksp(libs.androidx.room.compiler)
 
-// MediaPipe GenAI (Gemma on-device)
-implementation(libs.mediapipe.tasks.genai)
+// LiteRT-LM (Gemma 4 on-device)
+implementation(libs.litertlm.android)
 
 // Coil for image loading
 implementation(libs.coil.compose)
@@ -124,6 +124,12 @@ Add before the `<application>` tag:
 <uses-feature android:name="android.hardware.microphone" android:required="false" />
 ```
 
+Add inside the `<application>` tag (GPU backend for LiteRT-LM):
+
+```xml
+<uses-native-library android:name="libOpenCL.so" android:required="false" />
+```
+
 - [ ] **Step 4: Sync and verify build compiles**
 
 Run: `cd /home/anh/dev2026/android-dev2/jetpack-boilerplate && ./gradlew assembleDebug`
@@ -133,7 +139,7 @@ Expected: BUILD SUCCESSFUL (dependencies resolve, no compile errors)
 
 ```bash
 git add gradle/libs.versions.toml app/build.gradle.kts app/src/main/AndroidManifest.xml
-git commit -m "feat: add Room, MediaPipe GenAI, Coil dependencies and permissions"
+git commit -m "feat: add Room, LiteRT-LM, Coil dependencies and permissions"
 ```
 
 ---
@@ -671,7 +677,7 @@ git commit -m "feat: add ChatRepository with unit tests"
 
 ---
 
-## Task 6: Gemma AI Integration
+## Task 6: Gemma 4 AI Integration (LiteRT-LM)
 
 **Files:**
 - Create: `app/src/main/java/com/meticha/jetpackboilerplate/ai/GemmaModelManager.kt`
@@ -686,9 +692,9 @@ Create `app/src/main/java/com/meticha/jetpackboilerplate/ai/GemmaModelManager.kt
 package com.meticha.jetpackboilerplate.ai
 
 import android.content.Context
-import com.google.mediapipe.tasks.genai.llminference.LlmInference
-import com.google.mediapipe.tasks.genai.llminference.LlmInference.LlmInferenceOptions
-import com.google.mediapipe.tasks.genai.llminference.GraphOptions
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -712,7 +718,7 @@ class GemmaModelManager @Inject constructor(
     private val _modelState = MutableStateFlow<ModelState>(ModelState.NotLoaded)
     val modelState: StateFlow<ModelState> = _modelState
 
-    private var llmInference: LlmInference? = null
+    private var engine: Engine? = null
 
     val isReady: Boolean get() = _modelState.value is ModelState.Ready
 
@@ -725,41 +731,36 @@ class GemmaModelManager @Inject constructor(
             val modelPath = getModelPath()
             if (!File(modelPath).exists()) {
                 _modelState.value = ModelState.Error(
-                    "Model file not found. Please download gemma3n-e2b-it-int4.task " +
-                    "and place it in: $modelPath"
+                    "Model file not found. Please download gemma-4-E2B-it-litert-lm " +
+                    "from HuggingFace (litert-community) and place it in: $modelPath"
                 )
                 return@withContext
             }
 
-            val options = LlmInferenceOptions.builder()
-                .setModelPath(modelPath)
-                .setMaxTopK(64)
-                .setGraphOptions(
-                    GraphOptions.builder()
-                        .setEnableVisionModality(true)
-                        .build()
-                )
-                .build()
+            val config = EngineConfig(
+                modelPath = modelPath,
+                backend = Backend.GPU()
+            )
 
-            llmInference = LlmInference.createFromOptions(context, options)
+            engine = Engine(config).also { it.initialize() }
             _modelState.value = ModelState.Ready
         } catch (e: Exception) {
             _modelState.value = ModelState.Error("Failed to load model: ${e.message}")
         }
     }
 
-    fun getInference(): LlmInference? = llmInference
+    fun getEngine(): Engine? = engine
 
     fun release() {
-        llmInference?.close()
-        llmInference = null
+        engine?.close()
+        engine = null
         _modelState.value = ModelState.NotLoaded
     }
 
     private fun getModelPath(): String {
         val modelsDir = File(context.filesDir, "models")
         modelsDir.mkdirs()
-        return File(modelsDir, "gemma3n-e2b-it-int4.task").absolutePath
+        return File(modelsDir, "gemma-4-E2B-it-litert-lm").absolutePath
     }
 }
 ```
@@ -772,10 +773,10 @@ Create `app/src/main/java/com/meticha/jetpackboilerplate/ai/GemmaInferenceServic
 package com.meticha.jetpackboilerplate.ai
 
 import android.graphics.Bitmap
-import com.google.mediapipe.framework.image.BitmapImageBuilder
-import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -799,32 +800,26 @@ class GemmaInferenceService @Inject constructor(
         userMessage: String,
         conversationHistory: List<Pair<String, String>>, // (role, content)
         image: Bitmap? = null
-    ): Flow<String> = callbackFlow {
-        val inference = modelManager.getInference()
+    ): Flow<String> = flow {
+        val engine = modelManager.getEngine()
             ?: throw IllegalStateException("Model not loaded")
 
         val prompt = buildPrompt(userMessage, conversationHistory)
 
-        val session = inference.createSession()
+        engine.createConversation().use { conversation ->
+            // TODO: image support depends on LiteRT-LM vision API availability
+            // For now, if image is provided, describe it in the prompt
+            val fullPrompt = if (image != null) {
+                "$prompt\n[An image was attached by the student]"
+            } else {
+                prompt
+            }
 
-        if (image != null) {
-            val mpImage = BitmapImageBuilder(image).build()
-            session.addImage(mpImage)
+            conversation.sendMessageAsync(fullPrompt).collect { token ->
+                emit(token)
+            }
         }
-
-        session.addQueryChunk(prompt)
-
-        session.setResultListener { partialResult, done ->
-            trySend(partialResult)
-            if (done) close()
-        }
-
-        session.generateResponseAsync()
-
-        awaitClose {
-            session.close()
-        }
-    }
+    }.flowOn(Dispatchers.IO)
 
     private fun buildPrompt(
         userMessage: String,
@@ -845,6 +840,8 @@ class GemmaInferenceService @Inject constructor(
     }
 }
 ```
+
+**Note:** LiteRT-LM's `Conversation.sendMessageAsync()` returns a Kotlin `Flow<String>` natively, so we collect and re-emit tokens. Image/vision support in LiteRT-LM may require additional API calls — check the latest docs at `https://ai.google.dev/edge/litert-lm/android` during implementation and update the image handling accordingly.
 
 - [ ] **Step 3: Create AiModule**
 
@@ -883,7 +880,7 @@ Expected: BUILD SUCCESSFUL
 ```bash
 git add app/src/main/java/com/meticha/jetpackboilerplate/ai/ \
        app/src/main/java/com/meticha/jetpackboilerplate/di/AiModule.kt
-git commit -m "feat: add Gemma AI integration with ModelManager and InferenceService"
+git commit -m "feat: add Gemma 4 AI integration via LiteRT-LM Engine"
 ```
 
 ---

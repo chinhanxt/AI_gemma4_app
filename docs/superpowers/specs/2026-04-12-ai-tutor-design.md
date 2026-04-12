@@ -220,7 +220,7 @@ User speaks → SpeechRecognizer (streaming) → Gemma inference → TTS speaks
 
 | Dependency | Purpose |
 |---|---|
-| Google AI Edge SDK (exact artifact TBD — research during implementation; likely `com.google.ai.edge.litert` or newer Gemma-specific SDK) | Run Gemma 4 on-device |
+| LiteRT-LM (`com.google.ai.edge.litertlm:litertlm-android:0.9.0-alpha01`) | Run Gemma 4 E2B IT on-device |
 | Room (`androidx.room:room-runtime`, `room-ktx`, `room-compiler`) | Local database |
 | KaTeX (bundled JS/CSS assets) | LaTeX math rendering |
 | Coil (`io.coil-kt:coil-compose`) | Image loading in chat bubbles |
