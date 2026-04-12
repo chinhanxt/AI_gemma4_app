@@ -1,0 +1,156 @@
+package com.meticha.jetpackboilerplate.feature.chat
+
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.meticha.jetpackboilerplate.ai.GemmaInferenceService
+import com.meticha.jetpackboilerplate.ai.GemmaModelManager
+import com.meticha.jetpackboilerplate.data.local.entity.MessageEntity
+import com.meticha.jetpackboilerplate.data.repository.ChatRepository
+import com.meticha.jetpackboilerplate.voice.SpeechRecognizerManager
+import com.meticha.jetpackboilerplate.voice.TextToSpeechManager
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+data class ChatUiState(
+    val conversationId: Long? = null,
+    val isGenerating: Boolean = false,
+    val streamingResponse: String = "",
+    val isVoiceMode: Boolean = false,
+    val attachedImageUri: Uri? = null,
+    val error: String? = null
+)
+
+@HiltViewModel
+class ChatViewModel @Inject constructor(
+    savedStateHandle: SavedStateHandle,
+    private val repository: ChatRepository,
+    private val inferenceService: GemmaInferenceService,
+    val modelManager: GemmaModelManager,
+    val speechRecognizer: SpeechRecognizerManager,
+    val ttsManager: TextToSpeechManager
+) : ViewModel() {
+
+    private val initialConversationId: Long? = savedStateHandle.get<Long>("conversationId")
+
+    private val _uiState = MutableStateFlow(ChatUiState(conversationId = initialConversationId))
+    val uiState: StateFlow<ChatUiState> = _uiState
+
+    val messages: StateFlow<List<MessageEntity>> = MutableStateFlow(emptyList<MessageEntity>())
+        .also { flow ->
+            viewModelScope.launch {
+                _uiState.collect { state ->
+                    state.conversationId?.let { id ->
+                        repository.getMessages(id).collect { msgs ->
+                            (flow as MutableStateFlow).value = msgs
+                        }
+                    }
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList())
+
+    private var inferenceJob: Job? = null
+
+    init {
+        viewModelScope.launch { modelManager.loadModel() }
+        ttsManager.initialize()
+
+        viewModelScope.launch {
+            speechRecognizer.finalResults.collect { text ->
+                if (_uiState.value.isVoiceMode) sendMessage(text)
+            }
+        }
+    }
+
+    fun sendMessage(text: String, imageBitmap: Bitmap? = null) {
+        if (text.isBlank() && imageBitmap == null) return
+
+        viewModelScope.launch {
+            var convId = _uiState.value.conversationId
+            if (convId == null) {
+                convId = repository.createConversation(text.take(50))
+                _uiState.value = _uiState.value.copy(conversationId = convId)
+            }
+
+            repository.addMessage(
+                conversationId = convId,
+                role = "USER",
+                content = text,
+                imageUri = _uiState.value.attachedImageUri?.toString()
+            )
+
+            _uiState.value = _uiState.value.copy(
+                attachedImageUri = null,
+                isGenerating = true,
+                streamingResponse = "",
+                error = null
+            )
+
+            val history = repository.getRecentMessages(convId)
+                .reversed()
+                .dropLast(1)
+                .map { it.role to it.content }
+
+            val responseBuilder = StringBuilder()
+            inferenceJob = viewModelScope.launch {
+                try {
+                    inferenceService.generateResponse(text, history, imageBitmap)
+                        .collect { token ->
+                            responseBuilder.append(token)
+                            _uiState.value = _uiState.value.copy(
+                                streamingResponse = responseBuilder.toString()
+                            )
+                        }
+
+                    val fullResponse = responseBuilder.toString()
+                    repository.addMessage(conversationId = convId, role = "AI", content = fullResponse)
+
+                    _uiState.value = _uiState.value.copy(isGenerating = false, streamingResponse = "")
+
+                    if (_uiState.value.isVoiceMode) {
+                        ttsManager.speak(fullResponse)
+                        speechRecognizer.startListening()
+                    }
+                } catch (e: Exception) {
+                    _uiState.value = _uiState.value.copy(
+                        isGenerating = false,
+                        error = e.message ?: "Inference failed"
+                    )
+                }
+            }
+        }
+    }
+
+    fun attachImage(uri: Uri) {
+        _uiState.value = _uiState.value.copy(attachedImageUri = uri)
+    }
+
+    fun removeAttachedImage() {
+        _uiState.value = _uiState.value.copy(attachedImageUri = null)
+    }
+
+    fun toggleVoiceMode() {
+        val isVoice = !_uiState.value.isVoiceMode
+        _uiState.value = _uiState.value.copy(isVoiceMode = isVoice)
+        if (isVoice) speechRecognizer.startListening()
+        else { speechRecognizer.stopListening(); ttsManager.stop() }
+    }
+
+    fun dismissError() { _uiState.value = _uiState.value.copy(error = null) }
+
+    override fun onCleared() {
+        inferenceJob?.cancel()
+        speechRecognizer.release()
+        ttsManager.release()
+        super.onCleared()
+    }
+}
